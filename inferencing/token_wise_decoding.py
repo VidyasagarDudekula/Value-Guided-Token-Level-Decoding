@@ -1,5 +1,5 @@
-import torch
 from __future__ import annotations
+import torch
 from typing import Tuple, List
 import argparse
 import os
@@ -12,10 +12,11 @@ from datasets import load_dataset
 import json
 from typing import Any, Dict
 
-file_path = "test_results.json"
+file_path = "test_results.txt"
 with open(file_path, "w") as file:
     file.write("")
 
+@torch.no_grad()
 def print_log_to_txt(log_message: str):
     with open(file_path, "a") as file:
         file.write(log_message + "\n")
@@ -48,8 +49,8 @@ def shortlist_from_logits(
             kept_idx_sorted = torch.cat([kept_idx_sorted, torch.tensor([eos_token_id], device=kept_idx_sorted.device)])
 
     kept_logp = log_probs.index_select(dim=-1, index=kept_idx_sorted)
-    print_log_to_txt("probs:- " str(kept_logp))
-    print_log_to_txt("ids:- " str(kept_idx_sorted))
+    print_log_to_txt("probs:- " + str(kept_logp[:30]))
+    print_log_to_txt("ids:- " + str(kept_idx_sorted[:30]))
 
     return kept_idx_sorted, kept_logp
 
@@ -67,7 +68,7 @@ def critic_values_for_candidates(
     attn = torch.ones_like(seqs, dtype=torch.long, device=device)
     out = critic(input_ids=seqs, attention_mask=attn, return_dict=True)
     values = out.logits.squeeze(-1)
-    print("Critic logits:- ", values)
+    print_log_to_txt("Critic logits:- "+ str(values[:30]))
     return values
 
 def print_candidates_table(
@@ -149,7 +150,7 @@ def decode_loop(
 
         print_log_to_txt(f"\n--- Step {step} | K={cand_ids.numel()} | λ={lambda_val} | mode={mode} ---")
         cur_txt = tokenizer.decode(input_ids[0], skip_special_tokens=True)
-        print_log_to_txt("[Prefix]", repr(cur_txt[-160:] if len(cur_txt) > 160 else cur_txt))
+        print_log_to_txt("[Prefix] "+ repr(cur_txt))
         print_candidates_table(tokenizer, cand_ids, base_logp, vals, combined, max_rows=10)
 
         if mode == "greedy":
@@ -176,7 +177,7 @@ def decode_loop(
             break
 
     final = tokenizer.decode(input_ids[0], skip_special_tokens=True)
-    print_log_to_txt("\n[Final Output]\n", final)
+    print_log_to_txt("\n[Final Output]\n"+ final)
     return final
 
 def main():
@@ -184,7 +185,7 @@ def main():
         "actor_path": "meta-llama/Llama-3.2-3B-Instruct",
         "critic_path": "samhitha2601/llama-3.2-3b-gsm8k-ppo-verl-step12",
         "max_new_tokens": 512,
-        "top_k": 64,
+        "top_k": 256,
         "top_p": 1.0,
         "lambda_val": 0.8,
         "zscore_values": False,
@@ -241,7 +242,7 @@ def main():
 
     for i, sample in enumerate(dataset):
         prompt = sample['question']
-        
+        print(f"Processing sample {i+1}/{len(dataset)}")
         print_log_to_txt(f"Processing sample {i+1}/{len(dataset)}")
         print_log_to_txt(f"Question:- {prompt}")
         generation = decode_loop(
