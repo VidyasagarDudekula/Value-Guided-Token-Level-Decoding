@@ -6,4 +6,6 @@ __pycache__/
 *.ipynb_checkpoints
 data/
 outputs/
-*.txt
+output.txt
+test_results.txt
+!requirements.txt
